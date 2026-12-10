@@ -10,6 +10,12 @@ Both solutions advance to the same physical time and are checked against the
 exact transient series. The analytical steady profile, `u/Ue = y/D`, is also
 included.
 
+## Live Interactive Simulation
+
+[Launch Live Couette Flow Simulation](https://swamykevin.github.io/Couette-Flow-Explicit-Implicit/)
+
+Run the explicit RK2 and implicit BDF2 numerical solvers directly in your browser without installing MATLAB.
+
 ## Physical and book basis
 
 The Couette-flow model, nondimensionalization, initial condition, boundary
