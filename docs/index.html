@@ -1,27 +1,1916 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Start-up Couette flow | Kevin Swamy</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#15263a;font:15px/1.5 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:30px 22px}header{padding:26px 0}h1{font-size:clamp(26px,4vw,43px);line-height:1.15;margin:8px 0}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0}a{color:#1762a1}.tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#1762a1;font-weight:700}.layout{display:grid;grid-template-columns:290px 1fr;gap:18px}.card{background:white;border:1px solid #dce4ed;border-radius:12px;padding:18px;min-width:0}.controls label{display:block;font-size:13px;font-weight:600;margin-top:12px}.controls input{width:100%;border:1px solid #aab9c9;border-radius:6px;padding:9px;font:inherit;color:inherit}button{font:inherit;font-weight:600;border:1px solid #aab9c9;border-radius:6px;background:white;color:#15263a;padding:9px 13px;cursor:pointer}button.primary{background:#1762a1;color:white;border-color:#1762a1}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.note{font-size:12px;color:#56677a}.error{color:#a22323;font-size:13px;min-height:20px}.plots{display:grid;grid-template-columns:1fr 1fr;gap:14px}.plot{width:100%;height:auto;display:block}.time{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}.time input{flex:1;min-width:100px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 6px;border-bottom:1px solid #e0e6ed;white-space:nowrap}th:first-child,td:first-child{text-align:left}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.legend span:before{content:'';display:inline-block;width:20px;border-top:3px solid var(--c);vertical-align:middle;margin-right:5px}.legend .dash:before{border-top-style:dashed}footer{margin-top:20px;color:#56677a;font-size:13px}@media(max-width:800px){.layout,.plots{grid-template-columns:1fr}}button:focus-visible,input:focus-visible{outline:3px solid #76b7ee;outline-offset:2px}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 
-/* Parameter range documentation */
-.parameter-range{display:block;font-size:11px;font-weight:400;line-height:1.4;opacity:.88;margin:2px 0 3px}.range-guide{border:1px solid currentColor;border-radius:8px;padding:10px 12px;margin:10px 0 14px;font-size:12px;line-height:1.5}.range-guide summary{font-weight:650;cursor:pointer}.range-guide p{margin:7px 0}.range-guide ul{padding-left:18px;margin:6px 0}.range-guide li{margin:6px 0}.range-guide small{font-size:11px}
-</style></head><body><main><header><div class="tag">Computational fluid dynamics / Interactive solver</div><h1>Start-up Couette flow</h1><p>Explicit RK2 versus implicit BDF2 · Kevin Swamy</p><p class="note">Browser-based finite-difference simulation. <a href="https://github.com/swamykevin/Couette-Flow-Explicit-Implicit">Original MATLAB source and methodology ↗</a></p></header><div class="layout"><aside class="card controls"><h2>Simulation setup</h2><details class="range-guide" open><summary>Parameter ranges &amp; model limits</summary><p>Input ranges are interface limits, not a validated operating envelope. Start with the reference settings and verify residuals, physical admissibility and grid sensitivity before interpreting results.</p><ul><li>RK2 requires diffusion number E ≤ 0.5. BDF2 is unconditionally stable for linear diffusion, but a large time step can reduce transient accuracy.</li><li>Browser limit: at most 200,000 steps per solver and 5,000,000 stored grid values across the two solvers. Step count = ceil(t_final N²/(E Re)); the final step size is adjusted to reach the requested time.</li><li>Reference configuration: Re = 5,000; N = 20; final nondimensional time = 3,000; E(RK2) = 0.4; E(BDF2) = 5. These are the original default-case verification settings, not a validated interval.</li></ul></details><form id="setup"><label for="re">Reynolds number, Re<span class="parameter-range">Allowed: 1 to 1e+07</span></label><input id="re" type="number" min="1" max="10000000" step="any" value="5000" required><label for="n">Spatial intervals, N<span class="parameter-range">Allowed: 2 to 200 · step 1</span></label><input id="n" type="number" min="2" max="200" step="1" value="80" required><label for="end">Final nondimensional time<span class="parameter-range">Allowed: 0 to 1e+07</span></label><input id="end" type="number" min="0" max="10000000" step="any" value="3000" required><label for="er">RK2 diffusion number (≤ 0.5)<span class="parameter-range">Allowed: 0.0001 to 0.5</span></label><input id="er" type="number" min="0.0001" max="0.5" step="any" value="0.4" required><label for="eb">BDF2 diffusion number<span class="parameter-range">Allowed: 0.0001 to 1000</span></label><input id="eb" type="number" min="0.0001" max="1000" step="any" value="5" required><div class="buttons"><button class="primary" type="submit">Run simulation</button><button type="button" id="reset">Reset</button></div></form><p id="error" class="error" role="alert"></p><p class="note">u(0,t) = 0; u(1,t) = 1. The interior fluid is initially at rest. All quantities are nondimensional. Browser workload is capped at 200,000 steps per method and 5 million grid values in total.</p><hr style="border:0;border-top:1px solid #dce4ed"><p><b>Model</b></p><p>∂u/∂t = (1/Re) ∂²u/∂y²</p><p>E = Δt/(Re Δy²)</p><p class="note">BDF2 uses backward Euler for its first step and a Thomas tridiagonal solve thereafter.</p></aside><section class="card"><h2>Transient velocity field</h2><div class="legend"><span style="--c:#1762a1">RK2</span><span class="dash" style="--c:#d16528">BDF2</span><span style="--c:#18212b">Exact</span><span class="dash" style="--c:#8492a1">Steady</span></div><div class="time"><button id="play">Play</button><input aria-label="Simulation time" id="time" type="range" min="0" max="1000" value="1000"><output id="clock"></output></div><div class="plots"><div><svg class="plot" id="profile" viewBox="0 0 390 320" role="img" aria-label="Velocity profile comparison"></svg></div><div><svg class="plot" id="field" viewBox="0 0 390 320" role="img" aria-label="RK2 velocity field"></svg></div></div><h2>Final-time comparison</h2><div class="tablewrap"><table><thead><tr><th>Method</th><th>Δt</th><th>Steps</th><th>Actual E</th><th>L∞ error</th><th>Runtime (ms)</th></tr></thead><tbody id="metrics"></tbody></table></div><p class="note">Error against the 500-mode exact transient series at the final time. Runtime is browser-dependent. Profiles between stored time levels are linearly interpolated.</p><h2 style="margin-top:20px">Time-step change</h2><svg class="plot" id="resid" viewBox="0 0 740 250" role="img" aria-label="Logarithmic step-change history"></svg><p class="note">Maximum absolute velocity change per time step, not an algebraic solver residual. Zero values are omitted from the logarithmic plot.</p><div class="buttons"><button id="csv">Export final profiles (CSV)</button></div></section></div><footer>Numerical methods: central differences, Heun/SSPRK2, BDF2 and Thomas algorithm. Physical basis: J. D. Anderson, Jr., Computational Fluid Dynamics: The Basics with Applications, Chapter 9. Browser port of the linked MATLAB project; original MATLAB files remain unchanged.</footer></main>
+<title>Start-up Couette Flow | Kevin Swamy</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #f3f6fa;
+    color: #15263a;
+    font: 15px/1.5 system-ui, sans-serif;
+}
+
+main {
+    max-width: 1200px;
+    margin: auto;
+    padding: 30px 22px;
+}
+
+header {
+    padding: 26px 0;
+}
+
+h1 {
+    font-size: clamp(26px,4vw,43px);
+    line-height: 1.15;
+    margin: 8px 0;
+}
+
+h2 {
+    font-size: 19px;
+    margin: 0 0 12px;
+}
+
+p {
+    margin: 8px 0;
+}
+
+a {
+    color: #1762a1;
+}
+
+.tag {
+    font-size: 12px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #1762a1;
+    font-weight: 700;
+}
+
+.layout {
+    display: grid;
+    grid-template-columns: 290px 1fr;
+    gap: 18px;
+}
+
+.card {
+    background: white;
+    border: 1px solid #dce4ed;
+    border-radius: 12px;
+    padding: 18px;
+    min-width: 0;
+}
+
+.controls label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 12px;
+}
+
+.controls input {
+    width: 100%;
+    border: 1px solid #aab9c9;
+    border-radius: 6px;
+    padding: 9px;
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    font: inherit;
+    font-weight: 600;
+    border: 1px solid #aab9c9;
+    border-radius: 6px;
+    background: white;
+    color: #15263a;
+    padding: 9px 13px;
+    cursor: pointer;
+}
+
+button.primary {
+    background: #1762a1;
+    color: white;
+    border-color: #1762a1;
+}
+
+.buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.note {
+    font-size: 12px;
+    color: #56677a;
+}
+
+.error {
+    color: #a22323;
+    font-size: 13px;
+    min-height: 20px;
+}
+
+.plots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+.plot {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.time {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 14px 0;
+}
+
+.time input {
+    flex: 1;
+    min-width: 100px;
+}
+
+.tablewrap {
+    overflow: auto;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+th, td {
+    text-align: right;
+    padding: 9px 6px;
+    border-bottom: 1px solid #e0e6ed;
+    white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+    text-align: left;
+}
+
+.legend {
+    display: flex;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    font-weight: 650;
+    color: #15263a;
+}
+
+.legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend svg {
+    width: 48px;
+    height: 16px;
+    overflow: visible;
+    flex: none;
+}
+
+.profile-note {
+    margin: 8px 0 10px;
+}
+
+.parameter-range {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    opacity: .88;
+    margin: 2px 0 3px;
+}
+
+.range-guide {
+    border: 1px solid currentColor;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 10px 0 14px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.range-guide summary {
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.range-guide p {
+    margin: 7px 0;
+}
+
+.range-guide ul {
+    padding-left: 18px;
+    margin: 6px 0;
+}
+
+.range-guide li {
+    margin: 6px 0;
+}
+
+.snapshots {
+    margin: 0 0 12px;
+}
+
+.snapshots button {
+    font-size: 12px;
+    padding: 5px 9px;
+}
+
+.snapshots button:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.snapshots button[aria-pressed="true"] {
+    background: #1762a1;
+    color: white;
+    border-color: #1762a1;
+}
+
+footer {
+    margin-top: 20px;
+    color: #56677a;
+    font-size: 13px;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #76b7ee;
+    outline-offset: 2px;
+}
+
+@media(max-width: 800px) {
+    .layout, .plots {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+<header>
+    <div class="tag">
+        Computational Fluid Dynamics / Interactive Solver
+    </div>
+
+    <h1>Start-up Couette Flow</h1>
+
+    <p>Explicit RK2 versus implicit BDF2 · Kevin Swamy</p>
+
+    <p class="note">
+        Browser-based finite-difference simulation.
+        <a href="https://github.com/swamykevin/Couette-Flow-Explicit-Implicit">
+            Original MATLAB source and methodology ↗
+        </a>
+    </p>
+</header>
+
+<div class="layout">
+
+<!-- ===================================================== -->
+<!-- SIMULATION CONFIGURATION                              -->
+<!-- ===================================================== -->
+
+<aside class="card controls">
+
+<h2>Simulation setup</h2>
+
+<details class="range-guide" open>
+
+<summary>Parameter ranges &amp; model limits</summary>
+
+<p>
+    Input ranges are interface limits, not a validated operating
+    envelope. Verify physical admissibility, numerical accuracy
+    and grid sensitivity before interpreting results.
+</p>
+
+<ul>
+    <li>
+        RK2 requires diffusion number E ≤ 0.5.
+        BDF2 is unconditionally stable for linear diffusion,
+        but a large time step can reduce transient accuracy.
+    </li>
+
+    <li>
+        Browser limit: 200,000 steps per solver and
+        5,000,000 stored grid values across both solvers.
+    </li>
+
+    <li>
+        Reference configuration: Re = 5000; N = 80;
+        final nondimensional time = 3000;
+        E(RK2) = 0.40; E(BDF2) = 5.00.
+    </li>
+
+    <li>
+        Exact transient solution: 500 Fourier modes.
+    </li>
+</ul>
+
+</details>
+
+<form id="setup">
+
+<label for="re">
+    Reynolds number, Re
+    <span class="parameter-range">
+        Default: 5000 · Allowed: 1 to 10,000,000
+    </span>
+</label>
+
+<input id="re"
+       type="number"
+       min="1"
+       max="10000000"
+       step="any"
+       value="5000"
+       required>
+
+<label for="n">
+    Spatial intervals, N
+    <span class="parameter-range">
+        Default: 80 · Allowed: 2 to 200 · Step: 1
+    </span>
+</label>
+
+<input id="n"
+       type="number"
+       min="2"
+       max="200"
+       step="1"
+       value="80"
+       required>
+
+<label for="end">
+    Final nondimensional time
+    <span class="parameter-range">
+        Default: 3000 · Allowed: 0 to 10,000,000
+    </span>
+</label>
+
+<input id="end"
+       type="number"
+       min="0"
+       max="10000000"
+       step="any"
+       value="3000"
+       required>
+
+<label for="er">
+    RK2 diffusion number (≤ 0.5)
+    <span class="parameter-range">
+        Default: 0.40 · Allowed: 0.0001 to 0.5
+    </span>
+</label>
+
+<input id="er"
+       type="number"
+       min="0.0001"
+       max="0.5"
+       step="any"
+       value="0.4"
+       required>
+
+<label for="eb">
+    BDF2 diffusion number
+    <span class="parameter-range">
+        Default: 5.00 · Allowed: 0.0001 to 1000
+    </span>
+</label>
+
+<input id="eb"
+       type="number"
+       min="0.0001"
+       max="1000"
+       step="any"
+       value="5"
+       required>
+
+<div class="buttons">
+    <button class="primary" type="submit">
+        Run simulation
+    </button>
+
+    <button type="button" id="reset">
+        Reset
+    </button>
+</div>
+
+</form>
+
+<p id="error" class="error" role="alert"></p>
+
+<p class="note">
+    u(0,t) = 0; u(1,t) = 1.
+    The interior fluid is initially at rest.
+    All quantities are nondimensional.
+</p>
+
+<hr style="border:0;border-top:1px solid #dce4ed">
+
+<p><b>Governing equation</b></p>
+
+<p>∂u/∂t = (1/Re) ∂²u/∂y²</p>
+
+<p><b>Diffusion number</b></p>
+
+<p>E = Δt/(Re Δy²)</p>
+
+<p class="note">
+    BDF2 uses backward Euler for its first step
+    and a Thomas tridiagonal solve thereafter.
+</p>
+
+</aside>
+
+<!-- ===================================================== -->
+<!-- SIMULATION VISUALIZATION                              -->
+<!-- ===================================================== -->
+
+<section class="card">
+
+<h2>Transient velocity field</h2>
+
+<div class="legend" aria-label="Profile legend">
+
+    <!-- RK2 -->
+
+    <span>
+        <svg viewBox="0 0 48 16" aria-hidden="true">
+
+            <path d="M2 8H46"
+                  stroke="#005ab5"
+                  stroke-width="3"
+                  stroke-dasharray="9 5"/>
+
+            <circle cx="24"
+                    cy="8"
+                    r="3.3"
+                    fill="white"
+                    stroke="#005ab5"
+                    stroke-width="2"/>
+
+        </svg>
+        RK2
+    </span>
+
+    <!-- BDF2 -->
+
+    <span>
+        <svg viewBox="0 0 48 16" aria-hidden="true">
+
+            <path d="M2 8H46"
+                  stroke="#c2410c"
+                  stroke-width="2.3"
+                  stroke-dasharray="2 5"
+                  stroke-linecap="round"/>
+
+            <rect x="20.5"
+                  y="4.5"
+                  width="7"
+                  height="7"
+                  fill="white"
+                  stroke="#c2410c"
+                  stroke-width="2"/>
+
+        </svg>
+        BDF2
+    </span>
+
+    <!-- EXACT -->
+
+    <span>
+        <svg viewBox="0 0 48 16" aria-hidden="true">
+
+            <path d="M2 8H46"
+                  stroke="#17212d"
+                  stroke-width="5"
+                  stroke-linecap="round"/>
+
+        </svg>
+        Exact
+    </span>
+
+</div>
+
+<p class="note profile-note">
+    Exact = 500-mode transient analytical solution.
+    Curves may overlap when the methods agree.
+    Distinct line patterns and staggered numerical markers
+    reveal their agreement without artificially offsetting
+    the numerical data.
+</p>
+
+<div class="time">
+
+    <button id="play">Play</button>
+
+    <input aria-label="Simulation time"
+           id="time"
+           type="range"
+           min="0"
+           max="1000"
+           step="any"
+           value="1000">
+
+    <output id="clock"></output>
+
+</div>
+
+<div class="buttons snapshots" id="snapshots">
+
+    <span class="note">
+        <b>Reference snapshots:</b>
+    </span>
+
+    <button type="button" data-snapshot="0">
+        t = 0
+    </button>
+
+    <button type="button" data-snapshot="125">
+        t = 125
+    </button>
+
+    <button type="button" data-snapshot="750">
+        t = 750
+    </button>
+
+    <button type="button" data-snapshot="1500">
+        t = 1500
+    </button>
+
+    <button type="button" data-snapshot="3000">
+        t = 3000
+    </button>
+
+</div>
+
+<div class="plots">
+
+    <div>
+
+        <svg class="plot"
+             id="profile"
+             viewBox="0 0 390 320"
+             role="img"
+             aria-label="Velocity profile comparison">
+        </svg>
+
+    </div>
+
+    <div>
+
+        <svg class="plot"
+             id="field"
+             viewBox="0 0 390 320"
+             role="img"
+             aria-label="RK2 velocity field">
+        </svg>
+
+    </div>
+
+</div>
+
+<h2>Final-time comparison</h2>
+
+<div class="tablewrap">
+
+<table>
+
+<thead>
+<tr>
+    <th>Method</th>
+    <th>Δt</th>
+    <th>Steps</th>
+    <th>Actual E</th>
+    <th>L∞ error</th>
+    <th>Runtime (ms)</th>
+</tr>
+</thead>
+
+<tbody id="metrics"></tbody>
+
+</table>
+
+</div>
+
+<p class="note">
+    Error against the 500-mode exact transient series
+    at the final time. Runtime is browser-dependent.
+    Profiles between stored time levels are linearly
+    interpolated.
+</p>
+
+<h2 style="margin-top:20px">
+    Time-step change
+</h2>
+
+<svg class="plot"
+     id="resid"
+     viewBox="0 0 740 250"
+     role="img"
+     aria-label="Logarithmic step-change history">
+</svg>
+
+<p class="note">
+    Maximum absolute velocity change per time step,
+    not an algebraic solver residual. Zero values
+    are omitted from the logarithmic plot.
+</p>
+
+<div class="buttons">
+
+    <button id="csv">
+        Export final profiles (CSV)
+    </button>
+
+</div>
+
+</section>
+
+</div>
+
+<footer>
+
+    Numerical methods: central differences, Heun/SSPRK2,
+    BDF2 and Thomas algorithm.
+
+    Physical basis: J. D. Anderson, Jr.,
+    <i>Computational Fluid Dynamics: The Basics with Applications</i>,
+    Chapter 9.
+
+    Browser port of the linked MATLAB project.
+
+</footer>
+
+</main>
+
+<!-- ===================================================== -->
+<!-- NUMERICAL SOLVER                                      -->
+<!-- ===================================================== -->
+
 <script id="solver">
+
 'use strict';
-function setup(Re,N,E,tEnd){if(!Number.isFinite(Re)||Re<=0||!Number.isInteger(N)||N<2||!Number.isFinite(E)||E<=0||!Number.isFinite(tEnd)||tEnd<0)throw Error('Invalid solver parameters.');const steps=tEnd===0?0:Math.ceil(tEnd/(E*Re/(N*N))),dt=steps?tEnd/steps:0;return {Re,N,steps,dt,E:dt*N*N/Re,tEnd};}
-function thomas(k,d,b){const n=b.length,c=new Float64Array(n),x=new Float64Array(n);c[0]=n>1?k/d:0;x[0]=b[0]/d;for(let i=1;i<n;i++){const q=d-k*c[i-1];c[i]=i<n-1?k/q:0;x[i]=(b[i]-k*x[i-1])/q;}for(let i=n-2;i>=0;i--)x[i]-=c[i]*x[i+1];return x;}
-function initial(N){const a=new Float64Array(N+1);a[N]=1;return a;}
-function solve(Re,N,requested,tEnd,method){if(method==='RK2'&&requested>0.5)throw Error('RK2 requires E ≤ 0.5.');const p=setup(Re,N,requested,tEnd),{steps,E}=p;if(steps>200000||(steps+1)*(N+1)>5000000)throw Error('Too many time steps for browser execution. Reduce N or final time, or increase Re or E.');const start=performance.now(),history=[initial(N)],residual=new Float64Array(steps);let prev=null,u=history[0];for(let k=0;k<steps;k++){const v=initial(N);if(method==='RK2'){const s=initial(N);for(let j=1;j<N;j++)s[j]=u[j]+E*(u[j+1]-2*u[j]+u[j-1]);for(let j=1;j<N;j++)v[j]=.5*(u[j]+s[j]+E*(s[j+1]-2*s[j]+s[j-1]));}else{const first=k===0,b=new Float64Array(N-1),a=first?-E:-2*E,d=first?1+2*E:3+4*E;for(let j=1;j<N;j++)b[j-1]=first?u[j]:4*u[j]-prev[j];b[N-2]-=a;v.set(thomas(a,d,b),1);}let r=0;for(let j=0;j<=N;j++)r=Math.max(r,Math.abs(v[j]-u[j]));residual[k]=r;history.push(v);prev=u;u=v;}return {...p,history,residual,final:u,runtime:performance.now()-start};}
-function exact(N,t,Re){const a=initial(N);if(t===0)return a;for(let j=1;j<N;j++){const y=j/N;let s=y;for(let m=1;m<=500;m++)s+=2/Math.PI*(m%2?-1:1)/m*Math.sin(m*Math.PI*y)*Math.exp(-m*m*Math.PI*Math.PI*t/Re);a[j]=s;}return a;}
-function sample(r,t){if(!r.steps||t<=0)return r.history[0];if(t>=r.tEnd)return r.final;const k=Math.min(r.steps-1,Math.floor(t/r.dt)),f=t/r.dt-k;return Float64Array.from(r.history[k],(u,j)=>u+(r.history[k+1][j]-u)*f);}
-function maxerror(a,b){return a.reduce((m,x,j)=>Math.max(m,Math.abs(x-b[j])),0);}
-</script><script>
-const $=id=>document.getElementById(id),colors=['#1762a1','#d16528','#18212b','#8492a1'];let A,B,playing=false,animation=0,last=0;const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-function line(points,c,dash='',w=2){return '<polyline fill="none" stroke="'+c+'" stroke-width="'+w+'" '+(dash?'stroke-dasharray="'+dash+'"':'')+' points="'+points.map(p=>p.join(',')).join(' ')+'"/>';}
-function label(x,y,s,anchor='middle',size=11){return `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" fill="#52677b">${esc(s)}</text>`;}
-function profile(a,b,e){let s='',L=53,R=365,T=26,D=267;for(let i=0;i<=5;i++){const f=i/5,x=L+(R-L)*f,y=D-(D-T)*f;s+=`<path d="M${x} ${T}V${D} M${L} ${y}H${R}" stroke="#e2e8f0"/>`+label(x,D+17,f.toFixed(1))+label(L-8,y+4,f.toFixed(1),'end');}s+=`<path d="M${L} ${T}V${D}H${R}" fill="none" stroke="#75869a"/>`+label((L+R)/2,304,'u / Ue')+label(L,15,'y / D','start');const curves=[a,b,e,Float64Array.from(a,(_,i)=>i/(a.length-1))];curves.forEach((v,k)=>s+=line(Array.from(v,(u,i)=>[L+(R-L)*u,D-(D-T)*i/(v.length-1)]),colors[k],k===1?'6 4':k===3?'3 4':'',k===2?1.5:2));$('profile').innerHTML=s;}
-function field(a){const L=25,R=365,T=45,D=265;let s=label(L,17,'RK2 · velocity magnitude','start');for(let j=0;j<100;j++){const f=(j+.5)/100,i=Math.min(a.length-2,Math.floor(f*(a.length-1))),u=a[i]+(a[i+1]-a[i])*(f*(a.length-1)-i),z=Math.max(0,Math.min(1,u));s+=`<rect x="${L}" y="${D-(j+1)*(D-T)/100}" width="${R-L}" height="${(D-T)/100+.25}" fill="hsl(${222-195*z},75%,${30+32*z}%)"/>`;}for(let k=1;k<10;k++){const f=k/10,i=Math.min(a.length-2,Math.floor(f*(a.length-1))),u=a[i]+(a[i+1]-a[i])*(f*(a.length-1)-i),y=D-f*(D-T);for(let x=40;x<330;x+=65){const dx=Math.max(0,u)*45;if(dx>1)s+=`<path d="M${x} ${y}h${dx} m-5 -3 l5 3 -5 3" fill="none" stroke="white" stroke-width="1.5" opacity=".85"/>`;}}s+=`<path d="M${L} ${T}H${R} M${L} ${D}H${R}" stroke="#334155" stroke-width="6"/>`+label(L,35,'Moving wall →','start')+label(L,D+18,'Stationary wall','start');for(let j=0;j<100;j++)s+=`<rect x="${L+j*3.4}" y="290" width="3.5" height="9" fill="hsl(${222-195*j/99},75%,${30+32*j/99}%)"/>`;s+=label(L,314,'0','start')+label(R,314,'1','end')+label((L+R)/2,314,'u / Ue');$('field').innerHTML=s;}
-function draw(){const t=A.tEnd*Number($('time').value)/1000,a=sample(A,t),b=sample(B,t);$('clock').textContent='t = '+t.toPrecision(5);profile(a,b,exact(A.N,t,A.Re));field(a);}
-function metrics(){const e=exact(A.N,A.tEnd,A.Re);$('metrics').innerHTML=[A,B].map((r,i)=>`<tr><td>${i?'BDF2':'RK2'}</td><td>${r.dt.toPrecision(5)}</td><td>${r.steps}</td><td>${r.E.toPrecision(4)}</td><td>${maxerror(r.final,e).toExponential(3)}</td><td>${r.runtime.toFixed(2)}</td></tr>`).join('');const max=Math.max(1,A.steps,B.steps),lo=-16,hi=0,L=63,R=720,T=15,D=210;let s='';for(let i=lo;i<=hi;i+=4){const y=T+(hi-i)/(hi-lo)*(D-T);s+=`<path d="M${L} ${y}H${R}" stroke="#e2e8f0"/>`+label(L-8,y+4,'1e'+i,'end');}for(let i=0;i<=4;i++){let x=L+(R-L)*i/4;s+=label(x,D+16,Math.round(max*i/4));}s+=label((L+R)/2,245,'Time-step number');[A,B].forEach((r,k)=>{let pts=[];const stride=Math.max(1,Math.floor(r.steps/1500));for(let j=0;j<r.steps;j+=stride){let v=r.residual[j];if(v>0)pts.push([L+(R-L)*(j+1)/max,T+(hi-Math.max(lo,Math.min(hi,Math.log10(v))))/(hi-lo)*(D-T)]);}s+=line(pts,colors[k],k?'6 4':'');});$('resid').innerHTML=s;}
-function stop(){playing=false;cancelAnimationFrame(animation);$('play').textContent='Play';}
-function run(){stop();try{const Re=Number($('re').value),N=Number($('n').value),t=Number($('end').value),er=Number($('er').value),eb=Number($('eb').value),p=setup(Re,N,er,t),q=setup(Re,N,eb,t);if((p.steps+q.steps+2)*(N+1)>5000000)throw Error('Combined grid-value limit exceeded. Reduce N or final time, or increase Re or diffusion numbers.');const a=solve(Re,N,er,t,'RK2'),b=solve(Re,N,eb,t,'BDF2');A=a;B=b;$('error').textContent='';$('time').value=1000;metrics();draw();}catch(e){$('error').textContent=e.message+' Previous successful results remain displayed.';}}
-$('setup').addEventListener('submit',e=>{e.preventDefault();run();});$('reset').onclick=()=>{stop();$('re').value=5000;$('n').value=20; $('end').value=3000;$('er').value=0.4;$('eb').value=5.0;$('error').textContent='';run();};$('time').oninput=()=>{stop();draw();};$('play').onclick=()=>{if(playing){stop();return;}if(!A||!A.tEnd)return;if(Number($('time').value)>=1000)$('time').value=0;playing=true;last=performance.now();$('play').textContent='Pause';const tick=now=>{if(!playing)return;const v=Math.min(1000,Number($('time').value)+Math.max(1,Math.round((now-last)/8)));last=now;$('time').value=v;draw();if(v>=1000)stop();else animation=requestAnimationFrame(tick);};animation=requestAnimationFrame(tick);};$('csv').onclick=()=>{if(!A)return;const e=exact(A.N,A.tEnd,A.Re);let rows=['y_over_D,RK2,BDF2,exact_transient,steady'];for(let i=0;i<=A.N;i++)rows.push([i/A.N,A.final[i],B.final[i],e[i],i/A.N].join(','));const url=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='couette-final-profiles.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};run();
-</script><script id='couette-reset-fix'>document.getElementById('reset').onclick=function(){const defaults={re:5000,n:20,end:3000,er:0.4,eb:5};for(const [id,value] of Object.entries(defaults)){document.getElementById(id).value=value;}run();};</script></body></html>
+
+// ---------------------------------------------------------
+// Time-step configuration
+// ---------------------------------------------------------
+
+function setup(Re, N, E, tEnd) {
+
+    if (
+        !Number.isFinite(Re) ||
+        Re <= 0 ||
+        !Number.isInteger(N) ||
+        N < 2 ||
+        !Number.isFinite(E) ||
+        E <= 0 ||
+        !Number.isFinite(tEnd) ||
+        tEnd < 0
+    ) {
+        throw Error('Invalid solver parameters.');
+    }
+
+    const steps = tEnd === 0
+        ? 0
+        : Math.ceil(tEnd / (E * Re / (N * N)));
+
+    const dt = steps ? tEnd / steps : 0;
+
+    return {
+        Re,
+        N,
+        steps,
+        dt,
+        E: dt * N * N / Re,
+        tEnd
+    };
+}
+
+// ---------------------------------------------------------
+// Thomas tridiagonal algorithm
+// ---------------------------------------------------------
+
+function thomas(k, d, b) {
+
+    const n = b.length;
+
+    const c = new Float64Array(n);
+    const x = new Float64Array(n);
+
+    c[0] = n > 1 ? k / d : 0;
+    x[0] = b[0] / d;
+
+    for (let i = 1; i < n; i++) {
+
+        const q = d - k * c[i - 1];
+
+        c[i] = i < n - 1 ? k / q : 0;
+
+        x[i] = (b[i] - k * x[i - 1]) / q;
+    }
+
+    for (let i = n - 2; i >= 0; i--) {
+
+        x[i] -= c[i] * x[i + 1];
+    }
+
+    return x;
+}
+
+// ---------------------------------------------------------
+// Initial and boundary conditions
+// ---------------------------------------------------------
+
+function initial(N) {
+
+    const a = new Float64Array(N + 1);
+
+    a[0] = 0;
+    a[N] = 1;
+
+    return a;
+}
+
+// ---------------------------------------------------------
+// RK2 and BDF2 solvers
+// ---------------------------------------------------------
+
+function solve(Re, N, requested, tEnd, method) {
+
+    if (method === 'RK2' && requested > 0.5) {
+
+        throw Error('RK2 requires E ≤ 0.5.');
+    }
+
+    const p = setup(Re, N, requested, tEnd);
+
+    const {steps, E} = p;
+
+    if (
+        steps > 200000 ||
+        (steps + 1) * (N + 1) > 5000000
+    ) {
+
+        throw Error(
+            'Too many time steps for browser execution. ' +
+            'Reduce N or final time, or increase Re or E.'
+        );
+    }
+
+    const start = performance.now();
+
+    const history = [initial(N)];
+
+    const residual = new Float64Array(steps);
+
+    let prev = null;
+
+    let u = history[0];
+
+    for (let k = 0; k < steps; k++) {
+
+        const v = initial(N);
+
+        // -------------------------------------------------
+        // Explicit Heun / SSPRK2
+        // -------------------------------------------------
+
+        if (method === 'RK2') {
+
+            const s = initial(N);
+
+            // Stage 1
+
+            for (let j = 1; j < N; j++) {
+
+                s[j] = u[j] +
+                    E * (
+                        u[j + 1] -
+                        2 * u[j] +
+                        u[j - 1]
+                    );
+            }
+
+            // Stage 2
+
+            for (let j = 1; j < N; j++) {
+
+                v[j] = 0.5 * (
+                    u[j] +
+                    s[j] +
+                    E * (
+                        s[j + 1] -
+                        2 * s[j] +
+                        s[j - 1]
+                    )
+                );
+            }
+
+        // -------------------------------------------------
+        // Implicit BDF2 with backward Euler initialization
+        // -------------------------------------------------
+
+        } else {
+
+            const first = k === 0;
+
+            const b = new Float64Array(N - 1);
+
+            const a = first ? -E : -2 * E;
+
+            const d = first
+                ? 1 + 2 * E
+                : 3 + 4 * E;
+
+            for (let j = 1; j < N; j++) {
+
+                b[j - 1] = first
+                    ? u[j]
+                    : 4 * u[j] - prev[j];
+            }
+
+            // Moving upper wall boundary condition
+
+            b[N - 2] -= a;
+
+            v.set(thomas(a, d, b), 1);
+        }
+
+        // Maximum velocity change
+
+        let r = 0;
+
+        for (let j = 0; j <= N; j++) {
+
+            r = Math.max(
+                r,
+                Math.abs(v[j] - u[j])
+            );
+        }
+
+        residual[k] = r;
+
+        history.push(v);
+
+        prev = u;
+        u = v;
+    }
+
+    return {
+        ...p,
+        history,
+        residual,
+        final: u,
+        runtime: performance.now() - start
+    };
+}
+
+// ---------------------------------------------------------
+// Exact transient analytical solution
+// ---------------------------------------------------------
+
+function exact(N, t, Re) {
+
+    const a = initial(N);
+
+    if (t === 0) {
+        return a;
+    }
+
+    for (let j = 1; j < N; j++) {
+
+        const y = j / N;
+
+        let s = y;
+
+        for (let m = 1; m <= 500; m++) {
+
+            s += 2 / Math.PI *
+                (m % 2 ? -1 : 1) / m *
+                Math.sin(m * Math.PI * y) *
+                Math.exp(
+                    -m * m *
+                    Math.PI * Math.PI *
+                    t / Re
+                );
+        }
+
+        a[j] = s;
+    }
+
+    return a;
+}
+
+// ---------------------------------------------------------
+// Temporal interpolation
+// ---------------------------------------------------------
+
+function sample(r, t) {
+
+    if (!r.steps || t <= 0) {
+        return r.history[0];
+    }
+
+    if (t >= r.tEnd) {
+        return r.final;
+    }
+
+    const k = Math.min(
+        r.steps - 1,
+        Math.floor(t / r.dt)
+    );
+
+    const f = t / r.dt - k;
+
+    return Float64Array.from(
+        r.history[k],
+        (u, j) =>
+            u + (r.history[k + 1][j] - u) * f
+    );
+}
+
+// ---------------------------------------------------------
+// Infinity-norm error
+// ---------------------------------------------------------
+
+function maxerror(a, b) {
+
+    return a.reduce(
+        (m, x, j) =>
+            Math.max(m, Math.abs(x - b[j])),
+        0
+    );
+}
+
+</script>
+
+<!-- ===================================================== -->
+<!-- GRAPHICAL USER INTERFACE                              -->
+<!-- ===================================================== -->
+
+<script>
+
+const $ = id => document.getElementById(id);
+
+// RK2: blue
+// BDF2: orange
+// Exact: black
+
+const colors = [
+    '#005ab5',
+    '#c2410c',
+    '#17212d'
+];
+
+const defaults = Object.freeze({
+    re: 5000,
+    n: 80,
+    end: 3000,
+    er: 0.40,
+    eb: 5.00
+});
+
+let A;
+let B;
+
+let playing = false;
+let animation = 0;
+let last = 0;
+
+const esc = s => String(s).replace(
+    /[&<>]/g,
+    c => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;'
+    }[c])
+);
+
+// ---------------------------------------------------------
+// SVG line generator
+// ---------------------------------------------------------
+
+function line(points, c, dash = '', w = 2) {
+
+    return `
+        <polyline
+            fill="none"
+            stroke="${c}"
+            stroke-width="${w}"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            ${dash ? `stroke-dasharray="${dash}"` : ''}
+            points="${points.map(p => p.join(',')).join(' ')}"
+        />
+    `;
+}
+
+// ---------------------------------------------------------
+// SVG label generator
+// ---------------------------------------------------------
+
+function label(
+    x,
+    y,
+    s,
+    anchor = 'middle',
+    size = 11
+) {
+
+    return `
+        <text
+            x="${x}"
+            y="${y}"
+            font-size="${size}"
+            text-anchor="${anchor}"
+            fill="#52677b">
+            ${esc(s)}
+        </text>
+    `;
+}
+
+// ---------------------------------------------------------
+// Velocity profile comparison
+// ---------------------------------------------------------
+
+function profile(a, b, e) {
+
+    let s = '';
+
+    const L = 53;
+    const R = 365;
+    const T = 26;
+    const D = 267;
+
+    // Grid lines and ticks
+
+    for (let i = 0; i <= 5; i++) {
+
+        const f = i / 5;
+
+        const x = L + (R - L) * f;
+        const y = D - (D - T) * f;
+
+        s += `
+            <path
+                d="M${x} ${T}V${D}
+                   M${L} ${y}H${R}"
+                stroke="#e2e8f0"
+                stroke-width="0.8"/>
+        `;
+
+        s += label(
+            x,
+            D + 17,
+            f.toFixed(1)
+        );
+
+        s += label(
+            L - 8,
+            y + 4,
+            f.toFixed(1),
+            'end'
+        );
+    }
+
+    // Axes
+
+    s += `
+        <path
+            d="M${L} ${T}V${D}H${R}"
+            fill="none"
+            stroke="#334155"
+            stroke-width="1.5"/>
+    `;
+
+    s += label(
+        (L + R) / 2,
+        304,
+        'u / Ue',
+        'middle',
+        13
+    );
+
+    s += label(
+        L,
+        15,
+        'y / D',
+        'start',
+        13
+    );
+
+    const xy = (v, i) => [
+        L + (R - L) * v[i],
+        D - (D - T) * i / (v.length - 1)
+    ];
+
+    const pts = v => Array.from(
+        v,
+        (_, i) => xy(v, i)
+    );
+
+    // -----------------------------------------------------
+    // Exact solution: thick black solid line
+    // Draw first to preserve visibility during overlap.
+    // -----------------------------------------------------
+
+    s += '<g data-series="exact">';
+
+    s += line(
+        pts(e),
+        colors[2],
+        '',
+        5
+    );
+
+    s += '</g>';
+
+    // -----------------------------------------------------
+    // RK2: blue dashed line
+    // -----------------------------------------------------
+
+    s += '<g data-series="rk2">';
+
+    s += line(
+        pts(a),
+        colors[0],
+        '9 5',
+        3
+    );
+
+    s += '</g>';
+
+    // -----------------------------------------------------
+    // BDF2: orange dotted line
+    // -----------------------------------------------------
+
+    s += '<g data-series="bdf2">';
+
+    s += line(
+        pts(b),
+        colors[1],
+        '2 5',
+        2.3
+    );
+
+    s += '</g>';
+
+    // -----------------------------------------------------
+    // Staggered markers at actual numerical grid points
+    // -----------------------------------------------------
+
+    const stride = Math.max(
+        2,
+        Math.round((a.length - 1) / 10)
+    );
+
+    const offset = Math.max(
+        1,
+        Math.floor(stride / 2)
+    );
+
+    // RK2 hollow circles
+
+    for (
+        let i = stride;
+        i < a.length - 1;
+        i += stride
+    ) {
+
+        const [x, y] = xy(a, i);
+
+        s += `
+            <circle
+                data-marker="rk2"
+                cx="${x}"
+                cy="${y}"
+                r="3.3"
+                fill="white"
+                stroke="${colors[0]}"
+                stroke-width="1.9"/>
+        `;
+    }
+
+    // BDF2 hollow squares
+
+    for (
+        let i = offset;
+        i < b.length - 1;
+        i += stride
+    ) {
+
+        const [x, y] = xy(b, i);
+
+        s += `
+            <rect
+                data-marker="bdf2"
+                x="${x - 3.5}"
+                y="${y - 3.5}"
+                width="7"
+                height="7"
+                fill="white"
+                stroke="${colors[1]}"
+                stroke-width="1.9"/>
+        `;
+    }
+
+    $('profile').innerHTML = s;
+}
+
+// ---------------------------------------------------------
+// Velocity field visualization
+// ---------------------------------------------------------
+
+function field(a) {
+
+    const L = 25;
+    const R = 365;
+    const T = 45;
+    const D = 265;
+
+    let s = label(
+        L,
+        17,
+        'RK2 · Velocity magnitude',
+        'start',
+        12
+    );
+
+    // Velocity contours
+
+    for (let j = 0; j < 100; j++) {
+
+        const f = (j + 0.5) / 100;
+
+        const i = Math.min(
+            a.length - 2,
+            Math.floor(f * (a.length - 1))
+        );
+
+        const u = a[i] +
+            (a[i + 1] - a[i]) *
+            (f * (a.length - 1) - i);
+
+        const z = Math.max(
+            0,
+            Math.min(1, u)
+        );
+
+        s += `
+            <rect
+                x="${L}"
+                y="${D - (j + 1) * (D - T) / 100}"
+                width="${R - L}"
+                height="${(D - T) / 100 + 0.25}"
+                fill="hsl(
+                    ${222 - 195 * z},
+                    75%,
+                    ${30 + 32 * z}%
+                )"/>
+        `;
+    }
+
+    // Velocity vectors
+
+    for (let k = 1; k < 10; k++) {
+
+        const f = k / 10;
+
+        const i = Math.min(
+            a.length - 2,
+            Math.floor(f * (a.length - 1))
+        );
+
+        const u = a[i] +
+            (a[i + 1] - a[i]) *
+            (f * (a.length - 1) - i);
+
+        const y = D - f * (D - T);
+
+        for (
+            let x = 40;
+            x < 330;
+            x += 65
+        ) {
+
+            const dx = Math.max(0, u) * 45;
+
+            if (dx > 1) {
+
+                s += `
+                    <path
+                        d="M${x} ${y}h${dx}
+                           m-5 -3 l5 3 -5 3"
+                        fill="none"
+                        stroke="white"
+                        stroke-width="1.5"
+                        opacity=".85"/>
+                `;
+            }
+        }
+    }
+
+    // Upper and lower walls
+
+    s += `
+        <path
+            d="M${L} ${T}H${R}
+               M${L} ${D}H${R}"
+            stroke="#334155"
+            stroke-width="6"/>
+    `;
+
+    s += label(
+        L,
+        35,
+        'Moving wall →',
+        'start'
+    );
+
+    s += label(
+        L,
+        D + 18,
+        'Stationary wall',
+        'start'
+    );
+
+    // Color scale
+
+    for (let j = 0; j < 100; j++) {
+
+        s += `
+            <rect
+                x="${L + j * 3.4}"
+                y="290"
+                width="3.5"
+                height="9"
+                fill="hsl(
+                    ${222 - 195 * j / 99},
+                    75%,
+                    ${30 + 32 * j / 99}%
+                )"/>
+        `;
+    }
+
+    s += label(L, 314, '0', 'start');
+
+    s += label(R, 314, '1', 'end');
+
+    s += label(
+        (L + R) / 2,
+        314,
+        'u / Ue'
+    );
+
+    $('field').innerHTML = s;
+}
+
+// ---------------------------------------------------------
+// Update velocity profile and field
+// ---------------------------------------------------------
+
+function draw() {
+
+    if (!A || !B) {
+        return;
+    }
+
+    const t =
+        A.tEnd * Number($('time').value) / 1000;
+
+    const a = sample(A, t);
+    const b = sample(B, t);
+
+    $('clock').textContent =
+        't = ' + t.toPrecision(5);
+
+    profile(
+        a,
+        b,
+        exact(A.N, t, A.Re)
+    );
+
+    field(a);
+
+    document
+        .querySelectorAll('[data-snapshot]')
+        .forEach(btn => {
+
+            const ts = Number(
+                btn.dataset.snapshot
+            );
+
+            btn.disabled = ts > A.tEnd;
+
+            btn.setAttribute(
+                'aria-pressed',
+                String(
+                    Math.abs(t - ts) <
+                    1e-8 * Math.max(1, ts)
+                )
+            );
+        });
+}
+
+// ---------------------------------------------------------
+// Final-time metrics and time-step history
+// ---------------------------------------------------------
+
+function metrics() {
+
+    const e = exact(
+        A.N,
+        A.tEnd,
+        A.Re
+    );
+
+    $('metrics').innerHTML = [A, B]
+        .map((r, i) => `
+            <tr>
+
+                <td>
+                    ${i ? 'BDF2' : 'RK2'}
+                </td>
+
+                <td>
+                    ${r.dt.toPrecision(5)}
+                </td>
+
+                <td>
+                    ${r.steps}
+                </td>
+
+                <td>
+                    ${r.E.toPrecision(4)}
+                </td>
+
+                <td>
+                    ${maxerror(r.final, e).toExponential(3)}
+                </td>
+
+                <td>
+                    ${r.runtime.toFixed(2)}
+                </td>
+
+            </tr>
+        `)
+        .join('');
+
+    const max = Math.max(
+        1,
+        A.steps,
+        B.steps
+    );
+
+    const lo = -16;
+    const hi = 0;
+
+    const L = 63;
+    const R = 720;
+    const T = 15;
+    const D = 210;
+
+    let s = '';
+
+    // Logarithmic vertical axis
+
+    for (let i = lo; i <= hi; i += 4) {
+
+        const y =
+            T + (hi - i) /
+            (hi - lo) * (D - T);
+
+        s += `
+            <path
+                d="M${L} ${y}H${R}"
+                stroke="#e2e8f0"/>
+        `;
+
+        s += label(
+            L - 8,
+            y + 4,
+            '1e' + i,
+            'end'
+        );
+    }
+
+    // Horizontal axis
+
+    for (let i = 0; i <= 4; i++) {
+
+        const x =
+            L + (R - L) * i / 4;
+
+        s += label(
+            x,
+            D + 16,
+            Math.round(max * i / 4)
+        );
+    }
+
+    s += `
+        <path
+            d="M${L} ${T}V${D}H${R}"
+            fill="none"
+            stroke="#334155"
+            stroke-width="1.2"/>
+    `;
+
+    s += label(
+        (L + R) / 2,
+        245,
+        'Time-step number',
+        'middle',
+        12
+    );
+
+    // RK2 and BDF2 step-change histories
+
+    [A, B].forEach((r, k) => {
+
+        const pts = [];
+
+        const stride = Math.max(
+            1,
+            Math.floor(r.steps / 1500)
+        );
+
+        for (
+            let j = 0;
+            j < r.steps;
+            j += stride
+        ) {
+
+            const v = r.residual[j];
+
+            if (v > 0) {
+
+                pts.push([
+
+                    L + (R - L) *
+                        (j + 1) / max,
+
+                    T + (
+                        hi - Math.max(
+                            lo,
+                            Math.min(
+                                hi,
+                                Math.log10(v)
+                            )
+                        )
+                    ) / (hi - lo) * (D - T)
+
+                ]);
+            }
+        }
+
+        s += line(
+            pts,
+            colors[k],
+            k ? '2 5' : '9 5',
+            k ? 2.5 : 3
+        );
+    });
+
+    $('resid').innerHTML = s;
+}
+
+// ---------------------------------------------------------
+// Stop animation
+// ---------------------------------------------------------
+
+function stop() {
+
+    playing = false;
+
+    cancelAnimationFrame(animation);
+
+    $('play').textContent = 'Play';
+}
+
+// ---------------------------------------------------------
+// Run simulation
+// ---------------------------------------------------------
+
+function run() {
+
+    stop();
+
+    try {
+
+        if (!$('setup').checkValidity()) {
+
+            throw Error(
+                'Enter values within the permitted ranges.'
+            );
+        }
+
+        const Re = Number($('re').value);
+
+        const N = Number($('n').value);
+
+        const t = Number($('end').value);
+
+        const er = Number($('er').value);
+
+        const eb = Number($('eb').value);
+
+        const p = setup(Re, N, er, t);
+
+        const q = setup(Re, N, eb, t);
+
+        if (
+            (p.steps + q.steps + 2) *
+            (N + 1) > 5000000
+        ) {
+
+            throw Error(
+                'Combined grid-value limit exceeded. ' +
+                'Reduce N or final time, or increase Re ' +
+                'or diffusion numbers.'
+            );
+        }
+
+        const a = solve(
+            Re,
+            N,
+            er,
+            t,
+            'RK2'
+        );
+
+        const b = solve(
+            Re,
+            N,
+            eb,
+            t,
+            'BDF2'
+        );
+
+        A = a;
+        B = b;
+
+        $('error').textContent = '';
+
+        $('time').value = 1000;
+
+        metrics();
+
+        draw();
+
+    } catch (e) {
+
+        $('error').textContent =
+            e.message +
+            ' Previous successful results remain displayed.';
+    }
+}
+
+// ---------------------------------------------------------
+// Run button
+// ---------------------------------------------------------
+
+$('setup').addEventListener(
+    'submit',
+    e => {
+
+        e.preventDefault();
+
+        run();
+    }
+);
+
+// ---------------------------------------------------------
+// Reset button
+// ---------------------------------------------------------
+
+$('reset').onclick = function() {
+
+    stop();
+
+    for (
+        const [id, value]
+        of Object.entries(defaults)
+    ) {
+
+        $(id).value = value;
+    }
+
+    $('error').textContent = '';
+
+    $('time').value = 1000;
+
+    run();
+};
+
+// ---------------------------------------------------------
+// Time slider
+// ---------------------------------------------------------
+
+$('time').oninput = function() {
+
+    stop();
+
+    draw();
+};
+
+// ---------------------------------------------------------
+// Animation controls
+// ---------------------------------------------------------
+
+$('play').onclick = function() {
+
+    if (playing) {
+
+        stop();
+
+        return;
+    }
+
+    if (!A || !A.tEnd) {
+
+        return;
+    }
+
+    if (Number($('time').value) >= 1000) {
+
+        $('time').value = 0;
+    }
+
+    playing = true;
+
+    last = performance.now();
+
+    $('play').textContent = 'Pause';
+
+    const tick = now => {
+
+        if (!playing) {
+            return;
+        }
+
+        const v = Math.min(
+
+            1000,
+
+            Number($('time').value) +
+
+            Math.max(
+                1,
+                Math.round((now - last) / 8)
+            )
+        );
+
+        last = now;
+
+        $('time').value = v;
+
+        draw();
+
+        if (v >= 1000) {
+
+            stop();
+
+        } else {
+
+            animation =
+                requestAnimationFrame(tick);
+        }
+    };
+
+    animation =
+        requestAnimationFrame(tick);
+};
+
+// ---------------------------------------------------------
+// Reference snapshot buttons
+// ---------------------------------------------------------
+
+document
+    .querySelectorAll('[data-snapshot]')
+    .forEach(btn => {
+
+        btn.onclick = function() {
+
+            if (!A || btn.disabled) {
+                return;
+            }
+
+            stop();
+
+            $('time').value = A.tEnd
+
+                ? 1000 *
+                    Number(btn.dataset.snapshot) /
+                    A.tEnd
+
+                : 0;
+
+            draw();
+        };
+    });
+
+// ---------------------------------------------------------
+// CSV export: RK2, BDF2 and Exact only
+// ---------------------------------------------------------
+
+$('csv').onclick = function() {
+
+    if (!A || !B) {
+        return;
+    }
+
+    const e = exact(
+        A.N,
+        A.tEnd,
+        A.Re
+    );
+
+    const rows = [
+        'y_over_D,RK2,BDF2,exact_transient'
+    ];
+
+    for (let i = 0; i <= A.N; i++) {
+
+        rows.push([
+
+            i / A.N,
+
+            A.final[i],
+
+            B.final[i],
+
+            e[i]
+
+        ].join(','));
+    }
+
+    const url = URL.createObjectURL(
+
+        new Blob(
+            [rows.join('\n')],
+            {type: 'text/csv'}
+        )
+    );
+
+    const a = document.createElement('a');
+
+    a.href = url;
+
+    a.download = 'couette-final-profiles.csv';
+
+    a.click();
+
+    setTimeout(
+        () => URL.revokeObjectURL(url),
+        1000
+    );
+};
+
+// ---------------------------------------------------------
+// Initialize website using original reference configuration
+// ---------------------------------------------------------
+
+for (
+    const [id, value]
+    of Object.entries(defaults)
+) {
+
+    $(id).value = value;
+}
+
+run();
+
+</script>
+
+</body>
+</html>
